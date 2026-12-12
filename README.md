@@ -4,12 +4,12 @@
 
 **稳定优先分支 · 从 `v3.29.3-P4can-Pure1` 开始**
 
-> 修好一件小事之后，做一个**只求稳、不求多**的版本：**能不重启就不重启。**
+> 做一个**只求稳、不求多**的版本：**能不重启就不重启。**
 
 **界面默认中文**，右上角语言开关可切英文。
 
 > [!IMPORTANT]
-> 本仓库**只通过 GitHub Release 发布编译好的固件（.bin），不开源源码**。源码保留在作者本地 / 私有环境。
+> 本仓库**只通过 GitHub Release 发布编译好的固件（.bin），不开源源码**。
 
 ---
 
@@ -18,12 +18,12 @@
 最新成品在 [Releases 页面](https://github.com/baicyber/P4can-Pure/releases/latest) 下载。
 
 **这一版做了什么：** 以 `v3.29.3-alight-shift-gpio-rebootfix`（功能少、稳定）为基线，
-把 `P4can-No-Reboot v3.29.3-exp5` 的全部功能移植进来 —— 但不是简单堆功能，
+把 `P4can-No-Reboot v3.29.3-exp5` 的部分功能移植进来 —— 但不是简单堆功能，
 核心目标是**稳定不重启（重点加强）**。
 
 **功能全部保留：**
 
-- **灯光**：exp5 的 `lighting/` 模块（AP 远光、爆闪、后雾灯、动态刹车灯），含修复后的 AP 手动远光逻辑与取消手势；老的 `feifan_lighting.h` / `feifan_strobe.h` 已彻底移除。
+- **灯光**：exp5 的 `lighting/` 模块（AP 远光、爆闪、后雾灯、动态刹车灯），含修复后的 AP 手动远光逻辑与取消手势。
 - **自动换挡**：exp5 最新版 `automatic_shift/`（含 v12 live decision）。
 - **UI**：exp5 整套面板，右上角新增**板载芯片温度**显示（不是电池温度）。
 - **蓝牙 / iOS APP**：默认蓝牙打开，含 iOS APP 所需的 BLE 控制通道与加密、密码逻辑。iPhone 可蓝牙直连，无需 Wi-Fi 或 F50 网关。
@@ -31,10 +31,11 @@
 - **无限距离召唤**：0x309 车坐标 → 0x3DB 手机坐标改写 + 10 Hz 心跳，三十米那道坎没了。
 - **被封车辆 + TLSSC 恢复合二为一**：面板单个开关同时控制两项。
 - **针脚**：沿用基线配置（BODY 20/21、CHASSIS 22/23、PARTY 26/27）。
+- **0x331防重启功能保留**
 
 ---
 
-## 它怎么做到不重启
+## 新增免重启机制
 
 ### 完整继承的免重启机制（代码保持原样）
 
@@ -108,7 +109,6 @@ CAN bring-up 就地重装重试、失败降级而非整机重启、TWDT 优先�
 <table>
   <tr>
     <td align="center"><img src="docs/sponsor/web_douyin.jpg" width="220" alt="抖音二维码"><br><sub><b>抖音 · @耶基大学懂事长</b><br>抖音号 <code>yejiuni</code></sub></td>
-    <td align="center"><img src="docs/sponsor/web_wechatauthor.jpg" width="220" alt="微信二维码"><br><sub><b>微信 · 扫码添加作者</b></sub></td>
   </tr>
 </table>
 
