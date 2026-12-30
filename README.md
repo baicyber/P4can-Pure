@@ -9,7 +9,7 @@
 **界面默认中文**，右上角语言开关可切英文。
 
 > [!IMPORTANT]
-> 本仓库**只通过 GitHub Release 发布编译好的固件（.bin），不开源源码**。
+> 自 `v3.29.3-Pure6.6` 起，本仓库**已开源完整源码**，位于 [`source/`](source/)（含 `firmware/P4can-unlock-more`、构建脚本与文档）；编译好的固件仍通过 GitHub Release 发布。
 
 ---
 

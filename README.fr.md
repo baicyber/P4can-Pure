@@ -9,7 +9,7 @@
 L'interface est en chinois par défaut ; passez en anglais via le bouton en haut à droite.
 
 > [!IMPORTANT]
-> Ce dépôt ne publie **que les firmwares compilés (.bin) via GitHub Releases — le code source n'est pas ouvert.** Le source reste chez l'auteur, en local/privé.
+> Depuis `v3.29.3-Pure6.6`, **le code source complet est ouvert** dans [`source/`](source/) (`firmware/P4can-unlock-more`, scripts de compilation et documentation). Les firmwares compilés continuent d'être publiés via GitHub Releases.
 
 ---
 

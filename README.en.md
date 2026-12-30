@@ -9,7 +9,7 @@
 UI defaults to Chinese; switch to English in the top-right corner.
 
 > [!IMPORTANT]
-> This repo publishes **only compiled firmware (.bin) via GitHub Releases — source is not open-sourced.** Source stays in the author's local/private environment.
+> Since `v3.29.3-Pure6.6`, the **full source code is open-sourced** under [`source/`](source/) (`firmware/P4can-unlock-more`, build scripts and docs). Compiled firmware binaries continue to be published via GitHub Releases.
 
 ---
 

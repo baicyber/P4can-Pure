@@ -54,3 +54,9 @@
 ### 版本号
 
 从 `v3.29.3-P4can-Pure1` 开始（`FW_VERSION` 与 Release 产物名一致）。
+
+## v3.29.3-Pure6.6（源码开源）
+
+- **开源完整源码**：Pure6.6 全部源码、构建脚本（`tools/more/`）、数据、文档与模拟器放入 [`source/`](source/)，与 [P4can-No-Reboot](https://github.com/baicyber/P4can-No-Reboot) 的开源目录布局一致；编译中间产物（`build/`、`dist/`）不入库，固件 bin 继续在 Releases 发布。
+- **稳定性修复**：OTA 镜像确认前移到 `setup()` 末尾立即执行（对齐 No-Reboot），修复关 WiFi 后重新上电时新镜像仍为 `PENDING_VERIFY` 被 bootloader 回滚导致的失联；移除 `p4BootGuardActive` 死局守卫与 RTC 消毒加固；radio-off 下 BLE 启动补齐（300 ms Hosted 等待、快广播、6 秒让路窗口）；Web 看门狗 P0-9、OTA 提交后兜底重启 P0-17、灯光 NVS 写盘移出 CAN TX 屏障锁 P0-5、CAN 单路 stale 有界重装与独立 BLE 隧道任务等 P0/stab 修复。
+- **功能**：盲区氛围灯、驾驶仪表数据接口（`/api/feifan/gauge`）、模块总开关、FSD 屏蔽、CAN GPIO 引脚修改、免重启 `feifan_eap_norestart`、0x331 补发开关状态确认。
