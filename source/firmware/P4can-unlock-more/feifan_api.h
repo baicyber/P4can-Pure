@@ -662,7 +662,7 @@ static void httpFeifanAction() {
 }
 
 static void httpFeifanGauge() {
-  server.send(200, "application/json", tpms::json((uint32_t)millis()));
+  server.send(200, "application/json", tpms::json());
 }
 
 // 模块 256B 配置块 / gauge 快照目前没有 BLE 抓包来源，只回空 + pending；

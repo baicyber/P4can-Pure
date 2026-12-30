@@ -34,6 +34,8 @@
 #define FEIFAN_EAP_NR_NS      "feifan"   // 与 feifan_api.h 同一个命名空间
 // 开关本身（跨上电保持）。key 不能改名：老设备 NVS 里存的就是 "eapNrOn"。
 #define FEIFAN_EAP_NR_KEY_ON  "eapNrOn"
+// 早期 Pure 使用过的键，与分叉版旧键都只作回退。
+#define FEIFAN_EAP_NR_KEY_V2  "eapNrV2"
 // 分叉版（play4 / trig4）误用的 key：只读继承，写入只用正式 key。
 #define FEIFAN_EAP_NR_KEY_ON_ALT "eapNr"
 #define FEIFAN_EAP_NR_KEY_HEX "eapHex"   // 缓存的 0x331 载荷（12 或 16 字符 hex）
@@ -307,6 +309,15 @@ static void feifanEapNrNoteGearStalk(const uint8_t *d, uint8_t n) {
 }
 
 // ── NVS ───────────────────────────────────────────────────────
+static bool feifanEapNrReadEnabled(Preferences &p) {
+  // feifanEapNrSet 只写 eapNrOn。即使新值为 false，也不能让旧键覆盖它。
+  // 有键但读不到有效布尔值时保持关闭，只有全新配置沿用默认开启。
+  if (p.isKey(FEIFAN_EAP_NR_KEY_ON)) return p.getBool(FEIFAN_EAP_NR_KEY_ON, false);
+  if (p.isKey(FEIFAN_EAP_NR_KEY_V2)) return p.getBool(FEIFAN_EAP_NR_KEY_V2, false);
+  if (p.isKey(FEIFAN_EAP_NR_KEY_ON_ALT)) return p.getBool(FEIFAN_EAP_NR_KEY_ON_ALT, false);
+  return true;
+}
+
 static void feifanEapNrLoad() {
   const esp_reset_reason_t rr = esp_reset_reason();
   eapNrResetReason = (uint8_t)rr;
@@ -339,10 +350,7 @@ static void feifanEapNrLoad() {
   uint8_t savedLen = 0;
   Preferences p;
   if (p.begin(FEIFAN_EAP_NR_NS, true)) {
-    if (p.isKey(FEIFAN_EAP_NR_KEY_ON_ALT))
-      on = p.getBool(FEIFAN_EAP_NR_KEY_ON_ALT, true);
-    else if (p.isKey(FEIFAN_EAP_NR_KEY_ON))
-      on = p.getBool(FEIFAN_EAP_NR_KEY_ON, true);
+    on = feifanEapNrReadEnabled(p);
     hex = p.getString(FEIFAN_EAP_NR_KEY_HEX, "");
     hasLen = p.isKey(FEIFAN_EAP_NR_KEY_LEN);
     if (hasLen) savedLen = p.getUChar(FEIFAN_EAP_NR_KEY_LEN, 0);

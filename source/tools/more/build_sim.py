@@ -284,6 +284,9 @@ MOCK = r"""
         SIM.cfg[b.id]=b.value;
         localStorage.setItem(LS,JSON.stringify(SIM.cfg));
       }
+      if(b.id==='eapNr'){
+        return resp({ok:true,id:b.id,value:String(b.value),effect:'applied',pending:false,persistent:true});
+      }
       if(b.id==='sru'){
         var sw=(b.value==='1'||b.value==='true'||b.value==='on'||b.value===1||b.value===true);
         SIM.sru.enabled=sw;

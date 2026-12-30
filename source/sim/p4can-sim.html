@@ -871,6 +871,9 @@ body .ffScope #ffCanState,body .ffScope #ffLinkState{white-space:normal;overflow
         SIM.cfg[b.id]=b.value;
         localStorage.setItem(LS,JSON.stringify(SIM.cfg));
       }
+      if(b.id==='eapNr'){
+        return resp({ok:true,id:b.id,value:String(b.value),effect:'applied',pending:false,persistent:true});
+      }
       if(b.id==='sru'){
         var sw=(b.value==='1'||b.value==='true'||b.value==='on'||b.value===1||b.value===true);
         SIM.sru.enabled=sw;
@@ -3303,6 +3306,7 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
       }
     }
     document.querySelectorAll('input[data-ff]').forEach(function(el){
+      if(el.dataset.ff==='eapNr')return; // 只显示固件已确认的状态，不用手机缓存回填
       var v=val(el.dataset.ff);
       el.checked=v==='1'||v==='true';
     });
@@ -3588,7 +3592,23 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
   /* EAP 防重启：这一项的状态必须把「开关开了但前提没开」说清楚，
      否则用户会以为点了没反应 —— 它自己不产生新功能，只是把缓存的
      0x331 补丁在每次上电后提前铺上总线。 */
-  var eapTimer=null;
+  var eapTimer=null, eapConfirmed=null, eapSaving=false, eapRead=null;
+  function eapNrNotice(text){
+    q('ffEapNrState').textContent=text;
+    q('ffEapNrTag').className='ffTag';
+    q('ffEapNrTag').textContent='—';
+  }
+  function eapNrConfirm(on){
+    eapConfirmed=on;
+    var el=q('ff_eapNr');
+    el.checked=on;
+    el.disabled=false;
+    if(state.eapNr!==Number(on)){state.eapNr=Number(on);save();}
+    if(!on&&eapTimer){clearInterval(eapTimer);eapTimer=null;}
+    if(on&&!eapTimer)eapTimer=setInterval(function(){
+      if(document.querySelector('.page.ffScope.active'))eapNrRefresh();
+    },2000);
+  }
   function eapNrRender(o){
     var e=q('ffEapNrState'), tg=q('ffEapNrTag'); if(!e)return;
     var zh=isZh();
@@ -3603,6 +3623,8 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
       if(tg){tg.className='ffTag';tg.textContent='—';}
       return;
     }
+    if(typeof o.enabled!=='boolean'||eapSaving)return;
+    eapNrConfirm(o.enabled);
     var txt, tagTxt, tagCls;
     if(!o.enabled){
       txt=zh?'关闭 · 上电后仍需手动重启一次车机':'Off · one touchscreen restart is still needed after each power-up';
@@ -3626,14 +3648,46 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
     e.textContent=txt;
     if(tg){tg.className=tagCls;tg.textContent=tagTxt;}
   }
-  /* 只在「更多功能」页可见时轻量轮询，别在后台白耗请求 */
-  function eapNrPoll(on){
-    if(!on||eapTimer)return;
-    eapTimer=setInterval(function(){
-      if(!document.querySelector('.page.ffScope.active'))return;
-      fetch('/api/feifan/status',{cache:'no-store'}).then(function(r){return r.json();})
-        .then(function(d){if(d&&d.eapNr)eapNrRender(d.eapNr);}).catch(function(){});
-    },2000);
+  async function eapNrRefresh(){
+    if(eapSaving||eapRead)return;
+    var ctl=eapRead=new AbortController(), timer=setTimeout(function(){ctl.abort();},8000);
+    try{
+      var r=await fetch('/api/feifan/status',{cache:'no-store',signal:ctl.signal});
+      var d=r.ok&&await r.json();
+      if(eapRead===ctl&&d&&d.eapNr)eapNrRender(d.eapNr);
+    }catch(e){/* 读失败保留上次已确认的状态 */}
+    finally{
+      clearTimeout(timer);
+      if(eapRead===ctl)eapRead=null;
+    }
+  }
+  async function eapNrSave(el){
+    if(eapSaving||eapConfirmed===null)return;
+    var want=el.checked;
+    eapSaving=true;
+    // 取消写入前的轮询，忽略延迟返回的旧值。
+    if(eapRead){eapRead.abort();eapRead=null;}
+    el.disabled=true;
+    eapNrNotice(isZh()?'正在保存…':'Saving…');
+    var ctl=new AbortController(), timer=setTimeout(function(){ctl.abort();},8000);
+    try{
+      var r=await fetch('/api/feifan/config',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id:'eapNr',value:Number(want)}),signal:ctl.signal});
+      var d=await r.json();
+      if(!r.ok||!d.ok||d.id!=='eapNr'||d.effect!=='applied'||d.persistent!==true||
+         String(d.value)!==String(Number(want)))throw Error('unconfirmed');
+      eapNrConfirm(want);
+      eapNrNotice(isZh()?(want?'已保存 · 开启':'已保存 · 关闭'):(want?'Saved · On':'Saved · Off'));
+    }catch(e){
+      el.checked=eapConfirmed;
+      eapNrNotice(isZh()?'未能确认保存，请检查连接后重试':'Save unconfirmed. Check the connection and retry.');
+      return;
+    }finally{
+      clearTimeout(timer);
+      el.disabled=false;
+      eapSaving=false;
+    }
+    eapNrRefresh();
   }
 
   /* 灯光功能（作者 v3.35.6「灯光功能」整页）。
@@ -4132,16 +4186,8 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
   document.addEventListener('change',function(e){
     var el=e.target;
     if(!el||!el.dataset||!el.dataset.ff)return;
+    if(el.dataset.ff==='eapNr'){eapNrSave(el);return;}
     set(el.dataset.ff,el.checked?1:0);
-    /* EAP 防重启：写入后立刻用固件真值回填状态行，顺带开始轻量轮询 */
-    if(el.dataset.ff==='eapNr'){
-      setTimeout(function(){
-        fetch('/api/feifan/status',{cache:'no-store'}).then(function(r){return r.json();})
-          .then(function(d){
-            if(d&&d.eapNr){eapNrRender(d.eapNr);eapNrPoll(!!d.eapNr.enabled);}
-          }).catch(function(){});
-      },400);
-    }
   });
   document.addEventListener('click',function(e){
     var el=e.target;
@@ -4229,7 +4275,9 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
   if(rb)rb.onclick=function(){state={};save();render();};
 
   function probe(){
-    if(probing||link==='online')return;probing=true;
+    if(probing)return;
+    if(link==='online'){eapNrRefresh();return;}
+    probing=true;
     var ctl=typeof AbortController!=='undefined'?new AbortController():null;
     var tm=setTimeout(function(){if(ctl)ctl.abort();},1500);
     fetch('/api/feifan/status',{cache:'no-store',signal:ctl?ctl.signal:undefined})
@@ -4257,12 +4305,7 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
         if(d&&d.sru)sruRender(d.sru);
         if(typeof window.fetchPreheat==='function')window.fetchPreheat().catch(function(){});
         /* EAP 防重启：开关状态以固件 NVS 为准（这一项跨上电保持） */
-        if(d&&d.eapNr){
-          state.eapNr=d.eapNr.enabled?1:0;
-          save();
-          eapNrRender(d.eapNr);
-          eapNrPoll(!!d.eapNr.enabled);
-        }
+        eapNrRender(d&&d.eapNr);
         /* 模块在线且读到整块配置后，以模块的实时值为准 */
         if(d&&d.module){
           modState=d.module;
@@ -4273,9 +4316,13 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
         window.FF_NO_MODULE=noModule;
         render();
       })
-      .catch(function(){clearTimeout(tm);link='local';render();})
+      .catch(function(){
+        clearTimeout(tm);link='local';render();
+        eapNrNotice(isZh()?'未连接固件，请重新进入本页重试':'Offline. Reopen this page to retry.');
+      })
       .then(function(){probing=false;});
   }
+  q('ff_eapNr').disabled=true;
   window.ffProbe=probe;
   var nav=q('feifanNavBtn');
   if(nav)nav.addEventListener('click',probe);

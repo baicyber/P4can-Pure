@@ -175,28 +175,29 @@ static inline const char *srcName(uint8_t src) {
   }
 }
 
-// 稳定源优先：live（0x31F / 0x219 实时）只要在 5s 内有效就用它，
-// 不用 0x219 mux=5 的「最近一次」缓存（last，常偏 3.2）互相覆盖。
-static inline const Wheel *pickWheel(const Wheel live[WHEEL_N],
-                                     const Wheel last[WHEEL_N], uint8_t w) {
-  if (w >= WHEEL_N) return nullptr;
-  if (live[w].valid) return &live[w];
-  if (last[w].valid) return &last[w];
+// 实时值优先。实时值超过 5 秒后，允许使用最近一分钟收到的缓存值。
+static constexpr uint32_t LIVE_MAX_AGE_MS = 5000u;
+static constexpr uint32_t LAST_MAX_AGE_MS = 60000u;
+
+static inline const Wheel *pickWheel(const Wheel &live, const Wheel &last, uint32_t now) {
+  if (live.valid && uint32_t(now - live.ms) <= LIVE_MAX_AGE_MS) return &live;
+  if (last.valid && uint32_t(now - last.ms) <= LAST_MAX_AGE_MS) return &last;
   return nullptr;
 }
 
-// 供 /api/fflab 的 fl/fr/rl/rr 与规则引擎「胎压低于」复用 tpms 准值，
-// 保证全固件只有一套胎压解码、逐轮与 /api/feifan/gauge 完全一致。
-// 返回 raw*25（1/1000 bar，与 ffl 原单位一致），无效返回 -1。
-static inline int wheelMillibar(uint8_t w) {
-  Wheel lv[WHEEL_N], ls[WHEEL_N];
+// 一次快照返回四轮毫巴值。缺失或过期的轮返回 -1。
+static inline void wheelMillibars(int (&values)[WHEEL_N]) {
+  Wheel live[WHEEL_N], last[WHEEL_N];
   portENTER_CRITICAL(&tpmsMux);
-  memcpy(lv, liveW, sizeof(lv));
-  memcpy(ls, lastW, sizeof(ls));
+  const uint32_t tick = uint32_t(millis());
+  const uint32_t now = tick ? tick : 1u;
+  memcpy(live, liveW, sizeof(live));
+  memcpy(last, lastW, sizeof(last));
   portEXIT_CRITICAL(&tpmsMux);
-  const Wheel *u = pickWheel(lv, ls, w);
-  if (!u) return -1;
-  return (int)u->raw * 25;
+  for (uint8_t w = 0; w < WHEEL_N; ++w) {
+    const Wheel *value = pickWheel(live[w], last[w], now);
+    values[w] = value ? int(value->raw) * 25 : -1;
+  }
 }
 
 static inline void appendBar(String &j, uint16_t raw) {
@@ -221,8 +222,8 @@ static inline void appendHex(String &j, const uint8_t *d, uint8_t n) {
 // 生成 /api/feifan/gauge 响应：
 //   {"ok":true,"tpms":[{bar,temp,ageMs,src} ×4],"src":"0x31F","ageMs":123,
 //    "counts":{"31f":N,"219":N},"spec":{front,rear},"raw31f":"…","raw219":"…"}
-// 每轮取 live / lastKnown 中较新的一份；无数据时该轮返回 {}。
-static String json(uint32_t nowMsRaw) {
+// 每轮使用与 App 相同的来源和有效期；无有效数据时返回 {}。
+static String json() {
   Wheel live[WHEEL_N], last[WHEEL_N];
   uint32_t f31, f219, spMs, r31ms, r219ms;
   uint16_t spF, spR;
@@ -245,9 +246,9 @@ static String json(uint32_t nowMsRaw) {
   bus219 = lastBus219;
   memcpy(rm, raw219m, sizeof(rm));
   memcpy(rml, raw219mLen, sizeof(rml));
+  const uint32_t tick = uint32_t(millis());
+  const uint32_t now = tick ? tick : 1u;
   portEXIT_CRITICAL(&tpmsMux);
-
-  const uint32_t now = nowMsRaw ? nowMsRaw : 1u;
   String j;
   j.reserve(460);
   j = "{\"ok\":true,\"tpms\":[";
@@ -256,9 +257,7 @@ static String json(uint32_t nowMsRaw) {
   uint8_t newestSrc = SRC_NONE;
   for (uint8_t w = 0; w < WHEEL_N; ++w) {
     if (w) j += ',';
-    // v99 稳定源优先：live 恒优先于 last 缓存（统一由 pickWheel 决定），
-    // 避免两源数值不同（缓存常偏 3.2）周期互相覆盖导致胎压一直跳。
-    const Wheel *u = pickWheel(live, last, w);
+    const Wheel *u = pickWheel(live[w], last[w], now);
     if (!u) {
       j += "{}";
       continue;

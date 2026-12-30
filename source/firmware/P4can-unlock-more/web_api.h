@@ -12,6 +12,7 @@
 // WEB API / OTA / DASHBOARD SERVICE
 // Kept in the same translation unit to preserve proven runtime behavior.
 
+#include <Network.h>
 #include <lwip/sockets.h>   // select()/shutdown()：连接看门狗掐死卡住的 socket
 
 // ═══════════════════════════════════════════════════════════════
@@ -1924,7 +1925,7 @@ static void wifiApBootStart() {
   // 先读 Wi-Fi 总开关：用户主动关掉射频或热点自动休眠关掉后，重启按 boot_on 策略决定是否起 AP。
   p4RadioLoad();
   if (!p4RadioPowered()) {
-    Serial.println("[P4-CAN WiFi] RADIO OFF — AP/Web/OTA disabled; wired flashing only");
+    Serial.println("[P4-CAN WiFi] RADIO OFF — AP disabled; local HTTP remains available for BLE");
     return;
   }
   // 再读上游配置：p4NetworkBeginWifi() 要根据它决定 AP 还是 AP+STA。
@@ -6757,6 +6758,19 @@ static void httpModuleSwitch() {
   server.send(200, "application/json", out);
 }
 
+static bool p4WebLoopbackReady = false;
+
+static void p4WebStartServer() {
+  // Wi-Fi 关闭时冷启动不会调用 WiFi.mode()，蓝牙代理仍要通过 127.0.0.1
+  // 访问 Web 服务。先启动 lwIP，不开启热点，也不改写用户的 Wi-Fi 策略。
+  while (!Network.begin()) {
+    P4CAN_SERIAL_PRINTLN("[P4-CAN] Network init failed, retrying in 1 s");
+    vTaskDelay(pdMS_TO_TICKS(1000));
+  }
+  server.begin();
+  __atomic_store_n(&p4WebLoopbackReady, true, __ATOMIC_RELEASE);
+}
+
 static void webTask(void *arg) {
   P4CAN_SERIAL_PRINTLN("WiFi: Starting AP...");
   while (p4RadioPowered() && !p4NetworkAllowsBle()) {
@@ -6770,7 +6784,7 @@ static void webTask(void *arg) {
 #if P4CAN_SERIAL_DIAGNOSTICS
   IPAddress ip = WiFi.softAPIP();
 #endif
-  bootCaptureMarkOnce(&bootCapWifiReadyMs);
+  if (p4RadioPowered()) bootCaptureMarkOnce(&bootCapWifiReadyMs);
 #if P4CAN_SERIAL_DIAGNOSTICS
   P4CAN_SERIAL_PRINTF("AP: SSID=%s IP=%s\n", wifiApActiveSsid.c_str(), ip.toString().c_str());
 #endif
@@ -6927,7 +6941,7 @@ static void webTask(void *arg) {
   }
   // 更多功能：装配模式下也注册，页面探活和只读状态照常可用。
   feifanRegisterRoutes();
-  server.begin();
+  p4WebStartServer();
   // TSL 模块链路另起一个任务：扫描窗口是阻塞的，不能压住 Web 线程。
   tslStartTask();
   // 连接看门狗：对端不读时把这条连接掐掉，别让整站被一个请求锁死。

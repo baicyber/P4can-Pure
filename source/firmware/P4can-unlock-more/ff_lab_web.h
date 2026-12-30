@@ -36,6 +36,8 @@ static void ffLabHttp(){
   j+=",\"action\":";j+=s.lastAction;j+=",\"age\":";j+=uint32_t(now-s.hitAt);
   j+=",\"learning\":";j+=s.learning(now)?1:0;
   j+=",\"learned\":";j+=s.learning(now)?s.captured:0;
+  int tireMillibar[tpms::WHEEL_N];
+  tpms::wheelMillibars(tireMillibar);
   for(int i=0;i<ffl::COUNT;i++){
     j+=",\"";j+=ffl::keys[i];j+="\":";
     bool fresh=s.v[i].fresh(now,ffl::ttl[i]);
@@ -51,7 +53,7 @@ static void ffLabHttp(){
     // 四轮胎压统一由 tpms_decode.h 准值提供（raw*25 = 1/1000 bar），
     // 与 /api/feifan/gauge 的 tpms[] 同源，App 的 applyLab 换算无需改动。
     if(i>=ffl::FL&&i<=ffl::RR){
-      const int mb=tpms::wheelMillibar(uint8_t(i-ffl::FL));
+      const int mb=tireMillibar[i-ffl::FL];
       fresh=mb>=0;value=mb;
     }
     if(fresh)j+=value;else j+="null";

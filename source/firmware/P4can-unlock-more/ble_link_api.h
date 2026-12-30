@@ -217,6 +217,11 @@ static void bleApiRun() {
     return;
   }
 
+  // webTask 可能还在重试网络初始化，此时 HTTPClient 也不能创建 socket。
+  if (!__atomic_load_n(&p4WebLoopbackReady, __ATOMIC_ACQUIRE)) {
+    bleApiSend(id.c_str(), 503, "{\"ok\":false,\"error\":\"network-not-ready\"}");
+    return;
+  }
   String payload;
   int code = bleApiFetch("http://127.0.0.1" + path, method, body, &payload);
   if (code == -3) {   // 声明体太大：快速失败，不进缓冲、不占连接

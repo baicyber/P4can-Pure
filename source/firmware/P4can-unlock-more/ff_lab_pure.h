@@ -71,7 +71,7 @@ struct State {
       v[LEFT].set(l,now,l!=3);v[RIGHT].set(r,now,r!=3);
     }
     // 胎压（0x31F / 0x219）已收敛到 tpms_decode.h 单一权威解码源：
-    // /api/fflab 的 fl/fr/rl/rr 与规则引擎「胎压低于」均从 tpms::wheelMillibar 取数，
+    // /api/fflab 的 fl/fr/rl/rr 与规则引擎「胎压低于」均从 tpms_decode.h 取数，
     // 本模块不再重复解码，避免两套口径打架。
     if((bus==0||bus==1)&&len==8&&id==0x292){
       int tenth=(word(d+1)>>2)&1023;
